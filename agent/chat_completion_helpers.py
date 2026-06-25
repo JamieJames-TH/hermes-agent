@@ -38,6 +38,76 @@ from utils import base_url_host_matches, base_url_hostname, env_float, env_int
 
 logger = logging.getLogger(__name__)
 
+# Keys that act as routing selectors — only one set should be active per
+# resolved provider-prefs dict to avoid ambiguous OpenRouter routing.
+_SELECTOR_KEYS = frozenset({"only", "ignore", "order"})
+
+
+def _provider_preferences_from_agent(
+    agent: Any,
+    model: str | None = None,
+) -> dict[str, Any]:
+    """Resolve model-aware OpenRouter provider preferences.
+
+    Merges global provider-routing fields with per-model overrides from
+    ``provider_routing.by_model``.
+
+    Merge rules:
+      1. Start from global scalar/policy fields (data_collection,
+         require_parameters, allow_fallbacks, sort).
+      2. If a per-model entry exists and specifies a selector key
+         (only/ignore/order), the global selector keys are *removed* so that
+         the request never carries conflicting selectors.
+      3. Per-model fields override corresponding global fields.
+      4. ``None`` values are never emitted.
+      5. ``False`` for allow_fallbacks IS emitted (falsy but meaningful).
+    """
+    global_prefs: dict[str, Any] = {}
+
+    if agent.providers_allowed:
+        global_prefs["only"] = agent.providers_allowed
+    if agent.providers_ignored:
+        global_prefs["ignore"] = agent.providers_ignored
+    if agent.providers_order:
+        global_prefs["order"] = agent.providers_order
+    if agent.provider_sort:
+        global_prefs["sort"] = agent.provider_sort
+    if agent.provider_require_parameters:
+        global_prefs["require_parameters"] = True
+    if agent.provider_data_collection:
+        global_prefs["data_collection"] = agent.provider_data_collection
+    # NOTE: ``is not None`` is critical here — ``False`` is meaningful but falsy.
+    allow_fb = getattr(agent, "provider_allow_fallbacks", None)
+    if allow_fb is not None:
+        global_prefs["allow_fallbacks"] = allow_fb
+
+    # Resolve per-model overrides
+    by_model = getattr(agent, "provider_routing_by_model", None) or {}
+    model_prefs = by_model.get(model or "")
+
+    if not isinstance(model_prefs, dict):
+        return global_prefs
+
+    # Merge: model-specific selector overrides global selectors
+    result = dict(global_prefs)
+    if any(k in model_prefs for k in _SELECTOR_KEYS):
+        for k in _SELECTOR_KEYS:
+            result.pop(k, None)
+
+    for key, value in model_prefs.items():
+        if value is not None:
+            result[key] = value
+
+    # Re-apply global allow_fallbacks if model didn't override it
+    if "allow_fallbacks" not in result and "allow_fallbacks" in global_prefs:
+        result["allow_fallbacks"] = global_prefs["allow_fallbacks"]
+
+    # Re-apply global data_collection if model didn't override it
+    if "data_collection" not in result and "data_collection" in global_prefs:
+        result["data_collection"] = global_prefs["data_collection"]
+
+    return result
+
 
 def _ra():
     """Lazy ``run_agent`` reference.
@@ -690,20 +760,8 @@ def build_api_kwargs(agent, api_messages: list) -> dict:
         _omit_temp = False
         _fixed_temp = None
 
-    # Provider preferences (OpenRouter-style)
-    _prefs: Dict[str, Any] = {}
-    if agent.providers_allowed:
-        _prefs["only"] = agent.providers_allowed
-    if agent.providers_ignored:
-        _prefs["ignore"] = agent.providers_ignored
-    if agent.providers_order:
-        _prefs["order"] = agent.providers_order
-    if agent.provider_sort:
-        _prefs["sort"] = agent.provider_sort
-    if agent.provider_require_parameters:
-        _prefs["require_parameters"] = True
-    if agent.provider_data_collection:
-        _prefs["data_collection"] = agent.provider_data_collection
+    # Provider preferences (OpenRouter-style) — use model-aware resolver
+    _prefs = _provider_preferences_from_agent(agent, model=agent.model)
 
     # Claude max-output override on aggregators
     _ant_max = None
@@ -1450,16 +1508,10 @@ def handle_max_iterations(agent, messages: list, api_call_count: int) -> str:
             if _lm_reasoning_effort is not None:
                 summary_kwargs["reasoning_effort"] = _lm_reasoning_effort
 
-            # Include provider routing preferences
-            provider_preferences = {}
-            if agent.providers_allowed:
-                provider_preferences["only"] = agent.providers_allowed
-            if agent.providers_ignored:
-                provider_preferences["ignore"] = agent.providers_ignored
-            if agent.providers_order:
-                provider_preferences["order"] = agent.providers_order
-            if agent.provider_sort:
-                provider_preferences["sort"] = agent.provider_sort
+            # Include provider routing preferences — model-aware resolver
+            provider_preferences = _provider_preferences_from_agent(
+                agent, model=agent.model
+            )
             if provider_preferences and (
                 (agent.provider or "").strip().lower() == "openrouter"
                 or agent._is_openrouter_url()

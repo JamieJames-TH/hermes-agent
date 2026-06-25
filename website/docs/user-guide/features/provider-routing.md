@@ -27,6 +27,10 @@ provider_routing:
   order: []               # Explicit provider priority order
   require_parameters: false  # Only use providers that support all parameters
   data_collection: null   # Control data collection ("allow" or "deny")
+  allow_fallbacks: true   # Allow OpenRouter to fall back to other providers
+  by_model:               # Per-model provider routing overrides
+    # deepseek/deepseek-v4-flash:
+    #   order: [baidu/fp8]
 ```
 
 :::info
@@ -100,6 +104,45 @@ Controls whether providers can use your prompts for training. Options are `"allo
 ```yaml
 provider_routing:
   data_collection: "deny"
+```
+
+### `allow_fallbacks`
+
+Controls whether OpenRouter may fall back to alternative providers when the preferred provider is unavailable or cannot fulfil the request. Set to `false` to pin requests strictly to the specified providers. This maps to the OpenRouter raw API field `allow_fallbacks` in `extra_body.provider`.
+
+```yaml
+provider_routing:
+  allow_fallbacks: false
+```
+
+If omitted, the field is not sent and OpenRouter's default (which allows fallbacks) applies.
+
+### `by_model`
+
+Per-model provider routing overrides. When set, the exact model ID is matched against requests and the per-model configuration is merged with the global provider routing settings.
+
+Global policy fields like `data_collection` and `allow_fallbacks` apply to per-model entries unless explicitly overridden at the model level. Per-model routing selectors (`only`, `ignore`, `order`) override the global selector to avoid ambiguous routing.
+
+```yaml
+provider_routing:
+  data_collection: deny
+  allow_fallbacks: false
+  by_model:
+    deepseek/deepseek-v4-flash:
+      order:
+        - baidu/fp8
+    deepseek/deepseek-v4-pro:
+      order:
+        - baidu/fp8
+    anthropic/claude-opus-4.8:
+      order:
+        - anthropic/2
+    z-ai/glm-5.2:
+      order:
+        - z-ai/fp8
+    minimax/minimax-m3:
+      order:
+        - minimax/fp8
 ```
 
 ## Practical Examples
@@ -181,6 +224,8 @@ providers_order    ← from provider_routing.order
 provider_sort      ← from provider_routing.sort
 provider_require_parameters ← from provider_routing.require_parameters
 provider_data_collection    ← from provider_routing.data_collection
+provider_allow_fallbacks    ← from provider_routing.allow_fallbacks
+provider_routing_by_model   ← from provider_routing.by_model
 ```
 
 :::tip

@@ -1676,6 +1676,83 @@ class TestBuildApiKwargs:
         kwargs = agent._build_api_kwargs(messages)
         assert kwargs["extra_body"]["provider"]["only"] == ["Anthropic"]
 
+    def test_provider_preferences_allow_fallbacks_false(self, agent):
+        """allow_fallbacks: False must survive into the request body."""
+        agent.provider = "openrouter"
+        agent.base_url = "https://openrouter.ai/api/v1"
+        agent.providers_order = ["baidu/fp8"]
+        agent.provider_allow_fallbacks = False
+        agent.provider_data_collection = "deny"
+        messages = [{"role": "user", "content": "hi"}]
+        kwargs = agent._build_api_kwargs(messages)
+        assert kwargs["extra_body"]["provider"] == {
+            "order": ["baidu/fp8"],
+            "allow_fallbacks": False,
+            "data_collection": "deny",
+        }
+
+    def test_provider_preferences_per_model_override(self, agent):
+        """by_model entry for exact model overrides routing selector."""
+        agent.provider = "openrouter"
+        agent.base_url = "https://openrouter.ai/api/v1"
+        agent.model = "deepseek/deepseek-v4-flash"
+        agent.provider_data_collection = "deny"
+        agent.provider_allow_fallbacks = False
+        agent.providers_order = ["some/global"]
+        agent.provider_routing_by_model = {
+            "deepseek/deepseek-v4-flash": {"order": ["baidu/fp8"]},
+        }
+        messages = [{"role": "user", "content": "hi"}]
+        kwargs = agent._build_api_kwargs(messages)
+        assert kwargs["extra_body"]["provider"] == {
+            "data_collection": "deny",
+            "allow_fallbacks": False,
+            "order": ["baidu/fp8"],
+        }
+
+    def test_provider_preferences_unrelated_model_fallback(self, agent):
+        """Unrelated model uses global prefs — by_model does not apply."""
+        agent.provider = "openrouter"
+        agent.base_url = "https://openrouter.ai/api/v1"
+        agent.model = "unknown/model"
+        agent.provider_data_collection = "deny"
+        agent.provider_allow_fallbacks = False
+        agent.provider_routing_by_model = {
+            "deepseek/deepseek-v4-flash": {"order": ["baidu/fp8"]},
+        }
+        messages = [{"role": "user", "content": "hi"}]
+        kwargs = agent._build_api_kwargs(messages)
+        assert kwargs["extra_body"]["provider"] == {
+            "data_collection": "deny",
+            "allow_fallbacks": False,
+        }
+
+    def test_provider_preferences_selector_conflict_resolution(self, agent):
+        """Model-specific order overrides global only to avoid ambiguous selectors."""
+        agent.provider = "openrouter"
+        agent.base_url = "https://openrouter.ai/api/v1"
+        agent.model = "deepseek/deepseek-v4-flash"
+        agent.providers_allowed = ["minimax/fp8", "Z.AI"]
+        agent.provider_data_collection = "deny"
+        agent.provider_routing_by_model = {
+            "deepseek/deepseek-v4-flash": {"order": ["baidu/fp8"]},
+        }
+        messages = [{"role": "user", "content": "hi"}]
+        kwargs = agent._build_api_kwargs(messages)
+        provider = kwargs["extra_body"]["provider"]
+        assert provider.get("order") == ["baidu/fp8"]
+        assert "only" not in provider
+
+    def test_provider_preferences_allow_fallbacks_not_emitted_when_none(self, agent):
+        """When allow_fallbacks is None, the field must not appear in request."""
+        agent.provider = "openrouter"
+        agent.base_url = "https://openrouter.ai/api/v1"
+        agent.providers_order = ["baidu/fp8"]
+        agent.provider_allow_fallbacks = None
+        messages = [{"role": "user", "content": "hi"}]
+        kwargs = agent._build_api_kwargs(messages)
+        assert "allow_fallbacks" not in kwargs["extra_body"]["provider"]
+
     def test_reasoning_config_default_openrouter(self, agent):
         """Default reasoning config for OpenRouter should be medium."""
         agent.provider = "openrouter"
@@ -3491,6 +3568,31 @@ class TestHandleMaxIterations:
         assert result == "Summary"
         kwargs = agent.client.chat.completions.create.call_args.kwargs
         assert kwargs["extra_body"]["provider"]["only"] == ["Anthropic"]
+
+    def test_summary_with_allow_fallbacks_and_by_model(self, agent):
+        """Summary path must also use model-resolved provider prefs."""
+        agent.base_url = "https://openrouter.ai/api/v1"
+        agent._base_url_lower = agent.base_url.lower()
+        agent.provider = "openrouter"
+        agent.model = "deepseek/deepseek-v4-flash"
+        agent.provider_data_collection = "deny"
+        agent.provider_allow_fallbacks = False
+        agent.providers_order = ["some/global"]
+        agent.provider_routing_by_model = {
+            "deepseek/deepseek-v4-flash": {"order": ["baidu/fp8"]},
+        }
+        agent.client.chat.completions.create.return_value = _mock_response(content="Summary")
+        agent._cached_system_prompt = "You are helpful."
+
+        result = agent._handle_max_iterations([{"role": "user", "content": "do stuff"}], 60)
+
+        assert result == "Summary"
+        kwargs = agent.client.chat.completions.create.call_args.kwargs
+        assert kwargs["extra_body"]["provider"] == {
+            "data_collection": "deny",
+            "allow_fallbacks": False,
+            "order": ["baidu/fp8"],
+        }
 
     def test_codex_summary_sanitizes_orphan_tool_results(self, agent):
         agent.api_mode = "codex_responses"

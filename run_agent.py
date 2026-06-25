@@ -382,6 +382,8 @@ class AIAgent:
         provider_sort: str = None,
         provider_require_parameters: bool = False,
         provider_data_collection: str = None,
+        provider_allow_fallbacks: bool | None = None,
+        provider_routing_by_model: dict | None = None,
         openrouter_min_coding_score: Optional[float] = None,
         session_id: str = None,
         tool_progress_callback: callable = None,
@@ -457,6 +459,8 @@ class AIAgent:
             provider_sort=provider_sort,
             provider_require_parameters=provider_require_parameters,
             provider_data_collection=provider_data_collection,
+            provider_allow_fallbacks=provider_allow_fallbacks,
+            provider_routing_by_model=provider_routing_by_model,
             openrouter_min_coding_score=openrouter_min_coding_score,
             session_id=session_id,
             tool_progress_callback=tool_progress_callback,
@@ -5152,19 +5156,23 @@ class AIAgent:
         """
         return self.api_mode != "codex_responses"
 
-    def _compress_context(self, messages: list, system_message: str, *, approx_tokens: int = None, task_id: str = "default", focus_topic: str = None, force: bool = False) -> tuple:
+    def _compress_context(self, messages: list, system_message: str, *, approx_tokens: int = None, task_id: str = "default", focus_topic: str = None, force: bool = False, aggressive: bool = False) -> tuple:
         """Forwarder — see ``agent.conversation_compression.compress_context``.
 
         ``force=True`` is passed by the manual ``/compress`` slash command
         so users can bypass the summary-failure cooldown after an
         auto-compress abort.  Auto-compress callers use the default
         ``force=False``.
+
+        ``aggressive=True`` enables message-count-based tail protection
+        instead of token-budget tail protection for agent-requested
+        compression during idle/poll loops.
         """
         from agent.conversation_compression import compress_context
         return compress_context(
             self, messages, system_message,
             approx_tokens=approx_tokens, task_id=task_id, focus_topic=focus_topic,
-            force=force,
+            force=force, aggressive=aggressive,
         )
 
     def _set_tool_guardrail_halt(self, decision: ToolGuardrailDecision) -> None:

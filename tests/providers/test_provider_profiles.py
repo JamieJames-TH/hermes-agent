@@ -112,6 +112,20 @@ class TestOpenRouterProfile:
         body = p.build_extra_body()
         assert body == {}
 
+    def test_extra_body_preserves_allow_fallbacks_false(self):
+        """allow_fallbacks: False must survive the round-trip — falsy is meaningful."""
+        p = get_provider_profile("openrouter")
+        body = p.build_extra_body(provider_preferences={
+            "order": ["baidu/fp8"],
+            "allow_fallbacks": False,
+            "data_collection": "deny",
+        })
+        assert body["provider"] == {
+            "order": ["baidu/fp8"],
+            "allow_fallbacks": False,
+            "data_collection": "deny",
+        }
+
     def test_pareto_min_coding_score_emitted_for_pareto_model(self):
         """min_coding_score → plugins block when model is openrouter/pareto-code."""
         p = get_provider_profile("openrouter")

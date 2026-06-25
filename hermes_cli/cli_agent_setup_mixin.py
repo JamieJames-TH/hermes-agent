@@ -367,6 +367,8 @@ class CLIAgentSetupMixin:
                 provider_sort=self._provider_sort,
                 provider_require_parameters=self._provider_require_params,
                 provider_data_collection=self._provider_data_collection,
+                provider_allow_fallbacks=self._provider_allow_fallbacks,
+                provider_routing_by_model=self._provider_routing_by_model,
                 openrouter_min_coding_score=self._openrouter_min_coding_score,
                 session_id=self.session_id,
                 platform="cli",

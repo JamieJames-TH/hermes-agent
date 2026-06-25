@@ -337,6 +337,10 @@ def _process_single_prompt(
             providers_ignored=config.get("providers_ignored"),
             providers_order=config.get("providers_order"),
             provider_sort=config.get("provider_sort"),
+            provider_require_parameters=config.get("provider_require_parameters", False),
+            provider_data_collection=config.get("provider_data_collection"),
+            provider_allow_fallbacks=config.get("provider_allow_fallbacks"),
+            provider_routing_by_model=config.get("provider_routing_by_model"),
             openrouter_min_coding_score=config.get("openrouter_min_coding_score"),
             max_tokens=config.get("max_tokens"),
             reasoning_config=config.get("reasoning_config"),
@@ -547,6 +551,10 @@ class BatchRunner:
         providers_ignored: List[str] = None,
         providers_order: List[str] = None,
         provider_sort: str = None,
+        provider_require_parameters: bool = False,
+        provider_data_collection: str = None,
+        provider_allow_fallbacks: bool | None = None,
+        provider_routing_by_model: dict | None = None,
         openrouter_min_coding_score: Optional[float] = None,
         max_tokens: int = None,
         reasoning_config: Dict[str, Any] = None,
@@ -573,6 +581,10 @@ class BatchRunner:
             providers_ignored (List[str]): OpenRouter providers to ignore (optional)
             providers_order (List[str]): OpenRouter providers to try in order (optional)
             provider_sort (str): Sort providers by price/throughput/latency (optional)
+            provider_require_parameters (bool): Only route to providers supporting all parameters (optional)
+            provider_data_collection (str): Data collection policy (e.g. "deny") (optional)
+            provider_allow_fallbacks (bool | None): OpenRouter allow_fallbacks flag (optional)
+            provider_routing_by_model (dict | None): Per-model provider routing overrides (optional)
             max_tokens (int): Maximum tokens for model responses (optional, uses model default if not set)
             reasoning_config (Dict): OpenRouter reasoning config override (e.g. {"effort": "none"} to disable thinking)
             prefill_messages (List[Dict]): Messages to prepend as prefilled conversation context (few-shot priming).
@@ -597,6 +609,10 @@ class BatchRunner:
         self.providers_ignored = providers_ignored
         self.providers_order = providers_order
         self.provider_sort = provider_sort
+        self.provider_require_parameters = provider_require_parameters
+        self.provider_data_collection = provider_data_collection
+        self.provider_allow_fallbacks = provider_allow_fallbacks
+        self.provider_routing_by_model = provider_routing_by_model
         self.openrouter_min_coding_score = openrouter_min_coding_score
         self.max_tokens = max_tokens
         self.reasoning_config = reasoning_config
@@ -895,6 +911,10 @@ class BatchRunner:
             "providers_ignored": self.providers_ignored,
             "providers_order": self.providers_order,
             "provider_sort": self.provider_sort,
+            "provider_require_parameters": self.provider_require_parameters,
+            "provider_data_collection": self.provider_data_collection,
+            "provider_allow_fallbacks": self.provider_allow_fallbacks,
+            "provider_routing_by_model": self.provider_routing_by_model,
             "openrouter_min_coding_score": self.openrouter_min_coding_score,
             "max_tokens": self.max_tokens,
             "reasoning_config": self.reasoning_config,
