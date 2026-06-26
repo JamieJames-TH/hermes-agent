@@ -58,6 +58,8 @@ _HERMES_CORE_TOOLS = [
     # off every CLI/messaging/cron schema (narrow waist).
     # Session history search
     "session_search",
+    # Context window management (request_compression is hidden unless enabled in config)
+    "context_status", "request_compression",
     # Clarifying questions
     "clarify",
     # Code execution + delegation
@@ -225,6 +227,12 @@ TOOLSETS = {
     "project": {
         "description": "Desktop Projects — create/switch named workspaces (GUI sessions only)",
         "tools": ["project_list", "project_create", "project_switch"],
+        "includes": []
+    },
+
+    "context_usage": {
+        "description": "Monitor context window usage and request compression to manage session length",
+        "tools": ["context_status", "request_compression"],
         "includes": []
     },
     
